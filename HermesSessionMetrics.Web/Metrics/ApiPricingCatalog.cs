@@ -92,11 +92,19 @@ public sealed class ApiPricingCatalog
         var lacksRequiredProvenance = document.SchemaVersion == 2 &&
             (sourceIds.Length != sources.Count || document.Models.Any(x =>
                 x.SourceIds is not { Count: > 0 } || string.IsNullOrWhiteSpace(x.Basis)));
+        var hasUntrimmedSourceId = sources.Any(x => IsUntrimmedSourceId(x.Id))
+            || document.Models.Any(x => x.SourceIds is { } ids && ids.Any(IsUntrimmedSourceId));
+        if (hasUntrimmedSourceId)
+            throw new InvalidDataException(
+                "The API pricing document contains an untrimmed source id. Trim the id; scripts/refresh-pricing.py rejects the same ids.");
         if (hasDuplicateSourceIds || hasUnknownSourceReference || lacksRequiredProvenance)
             throw new InvalidDataException("The API pricing document contains invalid provenance references.");
 
         return FromEntries(document.Models, document.Source, document.Sources);
     }
+
+    private static bool IsUntrimmedSourceId(string? value) =>
+        value is not null && (string.IsNullOrWhiteSpace(value) || value != value.Trim());
 
     public ApiPriceEstimate? Estimate(
         string model,

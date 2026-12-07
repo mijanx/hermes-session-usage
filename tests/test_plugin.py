@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -124,6 +125,45 @@ class PluginApiTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Window"):
             plugin_api.query_metrics({"window": "forever"}, root=Path("unused"))
 
+    def test_load_pricing_rejects_padded_source_ids(self) -> None:
+        document = {
+            "schemaVersion": 2,
+            "source": {
+                "name": "merged",
+                "url": "data/api-pricing.json",
+                "retrievedAt": "2026-07-31T12:00:38Z",
+            },
+            "sources": [
+                {
+                    "id": " models-dev ",
+                    "name": "models.dev fallback",
+                    "url": "https://models.dev/api.json",
+                    "retrievedAt": "2026-07-31T12:00:38Z",
+                }
+            ],
+            "models": [
+                {
+                    "model": "gpt-test",
+                    "provider": "openai",
+                    "inputPerMillion": 1,
+                    "cacheReadPerMillion": 0,
+                    "cacheWritePerMillion": 0,
+                    "outputPerMillion": 1,
+                    "sourceIds": [" models-dev "],
+                    "basis": "fallback",
+                }
+            ],
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "api-pricing.json"
+            path.write_text(json.dumps(document), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "refresh-pricing.py"):
+                plugin_api.load_pricing(path)
+
+    def test_checked_in_pricing_snapshot_loads(self) -> None:
+        pricing = plugin_api.load_pricing()
+        self.assertGreater(len(pricing["entries"]), 0)
+
 
 class InstallerTests(unittest.TestCase):
     def test_installs_both_plugin_halves(self) -> None:
@@ -142,6 +182,7 @@ class InstallerTests(unittest.TestCase):
             self.assertTrue(manifest_path.is_file())
             self.assertTrue(bundle_path.is_file())
             self.assertTrue((backend_root / "dashboard" / "plugin_api.py").is_file())
+            self.assertTrue((backend_root / "dashboard" / "pricing_provenance.py").is_file())
             self.assertTrue((backend_root / "HermesSessionMetrics.Web" / "data" / "api-pricing.json").is_file())
 
             manifest = manifest_path.read_text(encoding="utf-8")

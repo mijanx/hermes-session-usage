@@ -35,6 +35,7 @@ def install(source_root: Path, hermes_home: Path) -> tuple[Path, Path]:
         source_root / "dashboard" / "manifest.json": backend_root / "dashboard" / "manifest.json",
         source_root / "dashboard" / "dist" / "index.js": backend_root / "dashboard" / "dist" / "index.js",
         source_root / "dashboard" / "plugin_api.py": backend_root / "dashboard" / "plugin_api.py",
+        source_root / "dashboard" / "pricing_provenance.py": backend_root / "dashboard" / "pricing_provenance.py",
         source_root / "HermesSessionMetrics.Web" / "data" / "api-pricing.json": (
             backend_root / "HermesSessionMetrics.Web" / "data" / "api-pricing.json"
         ),

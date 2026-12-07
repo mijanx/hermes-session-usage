@@ -5,9 +5,18 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import importlib.util
 import json
 import pathlib
 import urllib.request
+
+_PROVENANCE_PATH = pathlib.Path(__file__).resolve().parents[1] / "dashboard" / "pricing_provenance.py"
+_PROVENANCE_SPEC = importlib.util.spec_from_file_location(
+    "hermes_session_usage_pricing_provenance", _PROVENANCE_PATH
+)
+assert _PROVENANCE_SPEC and _PROVENANCE_SPEC.loader
+_PROVENANCE = importlib.util.module_from_spec(_PROVENANCE_SPEC)
+_PROVENANCE_SPEC.loader.exec_module(_PROVENANCE)
 
 SOURCE_URL = "https://models.dev/api.json"
 OFFICIAL_PRICING_PATH = pathlib.Path("HermesSessionMetrics.Web/data/official-provider-pricing.json")
@@ -36,7 +45,7 @@ def _validate_official(official: dict) -> None:
     sources = official.get("sources", [])
     source_ids = [source.get("id") for source in sources]
     if any(
-        not isinstance(source_id, str) or not source_id.strip() or source_id != source_id.strip()
+        not isinstance(source_id, str) or _PROVENANCE.is_untrimmed_source_id(source_id)
         for source_id in source_ids
     ):
         raise ValueError("Official pricing sources must have trimmed non-empty string IDs")
@@ -67,7 +76,7 @@ def _validate_official(official: dict) -> None:
             raise ValueError(f"Official pricing entry {model_id} lacks provider or basis")
         raw_references = entry.get("sourceIds")
         if not isinstance(raw_references, list) or any(
-            not isinstance(source_id, str) or not source_id.strip() or source_id != source_id.strip()
+            not isinstance(source_id, str) or _PROVENANCE.is_untrimmed_source_id(source_id)
             for source_id in raw_references
         ):
             raise ValueError(f"Official pricing entry {model_id} has invalid source IDs")

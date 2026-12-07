@@ -477,4 +477,73 @@ public sealed class ApiPricingCatalogTests
             File.Delete(path);
         }
     }
+
+    [Fact]
+    public void Load_rejects_untrimmed_source_ids()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, """
+                {
+                  "schemaVersion": 2,
+                  "source": {
+                    "name": "merged",
+                    "url": "data/api-pricing.json",
+                    "retrievedAt": "2026-07-31T12:00:38Z"
+                  },
+                  "sources": [
+                    {
+                      "id": " models-dev ",
+                      "name": "models.dev fallback",
+                      "url": "https://models.dev/api.json",
+                      "retrievedAt": "2026-07-31T12:00:38Z"
+                    }
+                  ],
+                  "models": [
+                    {
+                      "model": "gpt-test",
+                      "provider": "openai",
+                      "inputPerMillion": 1,
+                      "cacheReadPerMillion": 0,
+                      "cacheWritePerMillion": 0,
+                      "outputPerMillion": 1,
+                      "sourceIds": [" models-dev "],
+                      "basis": "fallback"
+                    }
+                  ]
+                }
+                """);
+
+            var error = Assert.Throws<InvalidDataException>(() => ApiPricingCatalog.Load(path));
+            Assert.Contains("refresh-pricing.py", error.Message, StringComparison.Ordinal);
+            Assert.Contains("trimmed", error.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Load_accepts_checked_in_pricing_snapshot()
+    {
+        var path = RepoPath("HermesSessionMetrics.Web", "data", "api-pricing.json");
+        var catalog = ApiPricingCatalog.Load(path);
+        Assert.True(catalog.Count > 0);
+        Assert.Contains(catalog.Sources, source => source.Id == "models-dev");
+    }
+
+    private static string RepoPath(params string[] parts)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(new[] { dir.FullName }.Concat(parts).ToArray());
+            if (File.Exists(candidate)) return candidate;
+            dir = dir.Parent;
+        }
+
+        throw new FileNotFoundException(Path.Combine(parts));
+    }
 }
