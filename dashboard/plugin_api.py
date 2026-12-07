@@ -7,6 +7,7 @@ queries never read message contents.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import sqlite3
 import time
@@ -21,6 +22,22 @@ from fastapi import APIRouter, HTTPException
 from hermes_constants import get_hermes_home
 
 router = APIRouter()
+
+
+def _pricing_rules():
+    path = Path(__file__).with_name("pricing_provenance.py")
+    spec = importlib.util.spec_from_file_location("hermes_session_usage_pricing_provenance", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(
+            "pricing_provenance.py must sit next to plugin_api.py. "
+            "It is the source-id check shared with scripts/refresh-pricing.py."
+        )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_PRICING_RULES = _pricing_rules()
 
 _ALLOWED_WINDOWS: dict[str, int | None] = {
     "24h": 24,
@@ -77,6 +94,7 @@ def _load_pricing_cached(path: str, modified_ns: int) -> dict[str, Any]:
 
     sources = document.get("sources") or []
     source_ids = [source.get("id") for source in sources]
+    _PRICING_RULES.reject_untrimmed_source_ids(source_ids)
     normalized_ids = [value.casefold() for value in source_ids if isinstance(value, str) and value]
     if len(normalized_ids) != len(set(normalized_ids)):
         raise ValueError("Pricing source IDs must be unique")
@@ -94,6 +112,8 @@ def _load_pricing_cached(path: str, modified_ns: int) -> dict[str, Any]:
         if not model or any(not isinstance(rate, (int, float)) or rate < 0 for rate in rates):
             raise ValueError("Pricing document contains an invalid model entry")
         references = entry.get("sourceIds") or []
+        if isinstance(references, list):
+            _PRICING_RULES.reject_untrimmed_source_ids(references)
         if any(str(reference).casefold() not in known_ids for reference in references):
             raise ValueError(f"Pricing model {model!r} references an unknown source")
         if document["schemaVersion"] == 2 and (not references or not entry.get("basis")):
