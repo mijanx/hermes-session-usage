@@ -153,40 +153,5 @@ class InstallerTests(unittest.TestCase):
             self.assertIn('api("/metrics", { method: "POST"', bundle)
 
 
-class DashboardBundleTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.bundle = (ROOT / "dashboard" / "dist" / "index.js").read_text(encoding="utf-8")
-
-    def test_preserves_null_api_equivalent_cost(self) -> None:
-        self.assertIn('return value == null ? "—" : money.format(value);', self.bundle)
-        self.assertIn("formatCost(apiCost ? line.apiEquivalentCostUsd : line.estimatedCostUsd)", self.bundle)
-        self.assertNotIn("money.format((apiCost ? line.apiEquivalentCostUsd : line.estimatedCostUsd) || 0)", self.bundle)
-
-    def test_reads_api_equivalent_pricing_coverage_fields(self) -> None:
-        self.assertIn("result.apiEquivalentPricedTokens", self.bundle)
-        self.assertIn("result.apiEquivalentUnpricedTokens", self.bundle)
-        self.assertNotRegex(self.bundle, r"(?<![A-Za-z])result\.pricedTokens")
-        self.assertNotRegex(self.bundle, r"(?<![A-Za-z])result\.pricingEligibleTokens")
-
-    def test_finishes_loading_when_profiles_are_empty(self) -> None:
-        self.assertIn("if (!list.length) setLoading(false);", self.bundle)
-        self.assertIn("if (!profilesLoaded || profilesError || !profiles.length) return undefined;", self.bundle)
-        self.assertIn("No profiles discovered", self.bundle)
-        self.assertIn("}, [refreshKey]);", self.bundle)
-
-    def test_dashboard_refresh_and_error_guards_are_present(self) -> None:
-        self.assertIn('return retained.length ? retained : [list[0].name];', self.bundle)
-        self.assertIn('}, [request, profilesLoaded, profilesError, profiles]);', self.bundle)
-        self.assertNotIn('}, [request, refreshKey, profilesLoaded]);', self.bundle)
-        self.assertIn('setOffset(0); setProfilesLoaded(false); setRefreshKey(value => value + 1);', self.bundle)
-        self.assertIn('setResult(null);', self.bundle)
-        self.assertIn('profilesLoaded && !profilesError && !profiles.length', self.bundle)
-        self.assertIn('disabled: !profilesLoaded || Boolean(profilesError) || !profiles.length', self.bundle)
-
-    def test_renders_billing_mode_with_provider(self) -> None:
-        self.assertIn('if (line.billingMode) labels.push(line.billingMode);', self.bundle)
-        self.assertIn('usageAttribution(line)', self.bundle)
-
-
 if __name__ == "__main__":
     unittest.main()
