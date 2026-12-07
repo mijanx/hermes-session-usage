@@ -195,6 +195,51 @@ function attachHooks(harness, hookTarget) {
   hookTarget.current = harness;
 }
 
+async function testUnknownApiEquivalentCostIsNotShownAsZero() {
+  const unpriced = result(1);
+  unpriced.apiEquivalentCostUsd = null;
+  unpriced.estimatedCostUsd = 1.25;
+  unpriced.apiEquivalentPricedTokens = 0;
+  unpriced.apiEquivalentUnpricedTokens = 15;
+  unpriced.families[0].apiEquivalentCostUsd = null;
+  unpriced.families[0].usageLines[0].apiEquivalentCostUsd = null;
+  unpriced.families[0].usageLines[0].estimatedCostUsd = 1.25;
+  unpriced.families[0].sessions[0].usageLines[0].apiEquivalentCostUsd = null;
+
+  const { component, hookTarget } = loadPlugin(path => {
+    if (path.endsWith("/profiles")) return Promise.resolve([{ name: "alpha", sizeBytes: 1 }]);
+    return Promise.resolve(unpriced);
+  });
+  const harness = new HookHarness(component);
+  attachHooks(harness, hookTarget);
+  await harness.settle();
+
+  const zero = new Intl.NumberFormat(undefined, {
+    style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4
+  }).format(0);
+  const metrics = [];
+  walk(harness.tree, node => {
+    if (typeof node.type === "function" && node.type.name === "Metric") metrics.push(node.props);
+  });
+  const coverage = metrics.find(metric => metric.label === "API equivalent");
+  assert.ok(coverage, "API equivalent metric must render");
+  assert.equal(coverage.value, "—", "unknown API-equivalent total must stay unknown");
+  assert.equal(coverage.note, "0 / 15 eligible tokens priced");
+  assert.notEqual(coverage.value, zero);
+
+  const family = findByComponentName(harness.tree, "FamilyCard");
+  assert.ok(family);
+  const familyHarness = new HookHarness(() => family.type(family.props));
+  attachHooks(familyHarness, hookTarget);
+  await familyHarness.settle();
+  assert.ok(containsText(familyHarness.tree, "—"));
+  const usage = findByComponentName(familyHarness.tree, "UsageTable");
+  assert.ok(usage);
+  const usageTree = usage.type(usage.props);
+  assert.ok(containsText(usageTree, "—"), "unpriced API-equivalent line must render an em dash");
+  assert.ok(!containsText(usageTree, zero), "unpriced API-equivalent line must not render a zero currency amount");
+}
+
 async function testRefreshReconcilesProfilesAndQueriesOnce() {
   const profileResponses = [
     [{ name: "alpha", sizeBytes: 1 }, { name: "beta", sizeBytes: 1 }],
@@ -317,6 +362,7 @@ async function testFailedMetricsDoesNotLeaveLiveStaleResult() {
   assert.equal(findByComponentName(harness.tree, "FamilyCard"), undefined, "failed request must not render stale families");
 }
 
+await testUnknownApiEquivalentCostIsNotShownAsZero();
 await testRefreshReconcilesProfilesAndQueriesOnce();
 await testDiscoveryFailureIsNotReportedAsEmpty();
 await testSuccessfulEmptyDiscoveryDisablesAllAndCannotQueryMetrics();
