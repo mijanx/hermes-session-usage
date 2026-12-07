@@ -1,10 +1,3 @@
-"""Read-only Hermes session-usage API for the desktop plugin.
-
-The module deliberately uses only the Python standard library plus FastAPI,
-which is already provided by Hermes. SQLite connections use mode=ro and the
-queries never read message contents.
-"""
-
 from __future__ import annotations
 
 import importlib.util
@@ -52,7 +45,6 @@ _PRICING_PATH = _PLUGIN_ROOT / "HermesSessionMetrics.Web" / "data" / "api-pricin
 
 
 def _base_hermes_home() -> Path:
-    """Return the root containing state.db and profiles/, even in a named profile."""
     home = Path(get_hermes_home()).resolve()
     if home.parent.name.casefold() == "profiles":
         return home.parent.parent
@@ -60,7 +52,6 @@ def _base_hermes_home() -> Path:
 
 
 def discover_profiles(root: Path | None = None) -> list[dict[str, Any]]:
-    """Discover only live default and immediate named-profile databases."""
     root = (root or _base_hermes_home()).resolve()
     found: list[dict[str, Any]] = []
 
@@ -519,7 +510,6 @@ def _order_families(
 
 
 def query_metrics(body: dict[str, Any], root: Path | None = None, now: float | None = None) -> dict[str, Any]:
-    """Query session families. This is also the testable core behind POST /metrics."""
     started = time.perf_counter()
     window = str(body.get("window") or "24h").casefold()
     sort = str(body.get("sort") or "tokens").casefold()

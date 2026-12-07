@@ -90,6 +90,22 @@ class CreateSnapshotTests(unittest.TestCase):
         self.assertEqual("merged-snapshot", snapshot["source"]["id"])
         self.assertEqual("2026-07-31T09:18:47Z", snapshot["sources"][-1]["retrievedAt"])
 
+    def test_first_direct_provider_keeps_a_shared_model_id(self) -> None:
+        catalog = {
+            "openai": {"models": {"shared-model": {"cost": {"input": 5, "output": 15}}}},
+            "xai": {"models": {"shared-model": {"cost": {"input": 2, "output": 6}}}},
+        }
+
+        snapshot = refresh_pricing.create_snapshot(catalog, "https://models.dev/api.json", {"sources": [], "models": []})
+
+        model = next(entry for entry in snapshot["models"] if entry["model"] == "shared-model")
+        self.assertEqual("openai", model["provider"])
+        self.assertEqual(5, model["inputPerMillion"])
+        self.assertLess(
+            refresh_pricing.DIRECT_PROVIDERS.index("openai"),
+            refresh_pricing.DIRECT_PROVIDERS.index("xai"),
+        )
+
     def test_official_source_ids_are_case_insensitively_unique(self) -> None:
         official = {
             "sources": [
