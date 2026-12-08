@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Refresh models.dev fallbacks, then apply audited official-provider prices."""
 
 from __future__ import annotations
 
@@ -20,7 +19,6 @@ _PROVENANCE_SPEC.loader.exec_module(_PROVENANCE)
 
 SOURCE_URL = "https://models.dev/api.json"
 OFFICIAL_PRICING_PATH = pathlib.Path("HermesSessionMetrics.Web/data/official-provider-pricing.json")
-# First match wins when the same model is offered by multiple direct providers.
 DIRECT_PROVIDERS = (
     "openai",
     "xai",

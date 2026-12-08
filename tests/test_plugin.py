@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import sqlite3
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -163,6 +165,62 @@ class PluginApiTests(unittest.TestCase):
     def test_checked_in_pricing_snapshot_loads(self) -> None:
         pricing = plugin_api.load_pricing()
         self.assertGreater(len(pricing["entries"]), 0)
+
+    def test_named_profile_home_resolves_to_the_shared_root(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            profile = root / "profiles" / "research"
+            profile.mkdir(parents=True)
+            with mock.patch.object(plugin_api, "get_hermes_home", return_value=str(profile)):
+                self.assertEqual(plugin_api._base_hermes_home(), root)
+            with mock.patch.object(plugin_api, "get_hermes_home", return_value=str(root)):
+                self.assertEqual(plugin_api._base_hermes_home(), root)
+
+    def test_plugin_api_imports_only_the_stdlib_and_the_hermes_runtime(self) -> None:
+        allowed = {"fastapi", "hermes_constants"}
+        tree = ast.parse((ROOT / "dashboard" / "plugin_api.py").read_text(encoding="utf-8"))
+        imported: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported.update(alias.name.split(".", 1)[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+                imported.add(node.module.split(".", 1)[0])
+        unexpected = sorted(
+            name for name in imported if name not in sys.stdlib_module_names and name not in allowed
+        )
+        self.assertEqual(
+            unexpected,
+            [],
+            "plugin_api.py may import the standard library, fastapi, and hermes_constants. "
+            "Hermes provides those two packages.",
+        )
+
+    def test_session_queries_do_not_read_message_contents(self) -> None:
+        sources = (
+            ROOT / "dashboard" / "plugin_api.py",
+            ROOT / "HermesSessionMetrics.Web" / "Metrics" / "MetricsQueryService.cs",
+        )
+        for path in sources:
+            text = path.read_text(encoding="utf-8")
+            self.assertNotRegex(
+                text,
+                r"(?i)\b(from|join|into|update|table)\s+[`'\"]?messages\b",
+                str(path.relative_to(ROOT)),
+            )
+
+
+class RegistrationTests(unittest.TestCase):
+    def test_register_adds_no_tools_and_manifest_points_at_the_api(self) -> None:
+        spec = importlib.util.spec_from_file_location("session_usage_plugin", ROOT / "__init__.py")
+        module = importlib.util.module_from_spec(spec)
+        assert spec and spec.loader
+        spec.loader.exec_module(module)
+
+        ctx = mock.Mock()
+        self.assertIsNone(module.register(ctx))
+        ctx.assert_not_called()
+        manifest = json.loads((ROOT / "dashboard" / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["api"], "plugin_api.py")
 
 
 class InstallerTests(unittest.TestCase):
